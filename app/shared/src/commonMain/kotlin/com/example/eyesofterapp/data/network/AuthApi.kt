@@ -3,6 +3,8 @@ package com.example.eyesofterapp.data.network
 import com.example.eyesofterapp.data.model.ErrorDto
 import com.example.eyesofterapp.data.model.LoginRequestDto
 import com.example.eyesofterapp.data.model.LoginResponseDto
+import com.example.eyesofterapp.data.model.PerfilEntradaDto
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -44,7 +46,7 @@ class AuthApi(private val client: HttpClient) {
                     val error = try { response.body<ErrorDto>() } catch (_: Exception) { ErrorDto() }
                     if (error.codigo == "REQUIERE_2FA" || error.codigo == "CODIGO_2FA_INVALIDO")
                         ResultadoRed.ErrorCliente(401, error.error, error.codigo)
-                    else ResultadoRed.ErrorCliente(401, "Correo o contraseña incorrectos")
+                    else ResultadoRed.ErrorCliente(401, "Correo (o usuario) o contraseña incorrectos")
                 }
                 response.status.value in 400..499 -> {
                     // 429 = cuenta bloqueada por intentos fallidos: el servidor dice cuántos minutos faltan.
@@ -76,5 +78,23 @@ class AuthApi(private val client: HttpClient) {
                 ResultadoRed.Desconocido(e)
             }
         }
+    }
+
+    /** POST /api/login/perfil (§3.2): con la sesión del tutor, entra como uno de sus hijos que comparten su cuenta. */
+    suspend fun entrarComo(tokenTutor: String, alumnoId: Int): ResultadoRed<LoginResponseDto> = try {
+        val r = client.post("/api/login/perfil") {
+            bearerAuth(tokenTutor); contentType(ContentType.Application.Json); setBody(PerfilEntradaDto(alumnoId))
+            timeout { requestTimeoutMillis = 10_000; connectTimeoutMillis = 10_000 }
+        }
+        if (r.status.isSuccess()) ResultadoRed.Exito(r.body<LoginResponseDto>())
+        else {
+            val mensaje = try { r.body<ErrorDto>().error } catch (_: Exception) { "" }
+            ResultadoRed.ErrorCliente(r.status.value, mensaje.ifBlank { "No se pudo entrar con ese perfil." })
+        }
+    } catch (e: HttpRequestTimeoutException) {
+        ResultadoRed.Timeout(BASE_URL)
+    } catch (e: Exception) {
+        if (e is kotlin.coroutines.cancellation.CancellationException) throw e
+        ResultadoRed.SinConexion
     }
 }

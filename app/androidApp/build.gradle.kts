@@ -34,6 +34,8 @@ dependencies {
     implementation(libs.kotlinx.coroutinesCore)
     implementation(libs.kotlinx.serializationJson)
     implementation(libs.firebase.messaging)
+    // Revisa la bandeja con la app cerrada cuando no hay push de Firebase (RevisarAvisos.kt).
+    implementation(libs.androidx.work)
     implementation(libs.androidx.fragment)
     debugImplementation(libs.compose.uiTooling)
 }

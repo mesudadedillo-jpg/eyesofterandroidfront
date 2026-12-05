@@ -37,7 +37,8 @@ fun crearCanalAvisos(context: Context) {
 
 /**
  * Firebase Cloud Messaging (M-RI-02). Debe crearse antes de onStart (registra el lanzador del permiso).
- * Si el proyecto no tiene google-services.json, Firebase no se inicializa y [token] devuelve null.
+ * Si el proyecto no tiene google-services.json, Firebase no se inicializa y [token] devuelve null;
+ * entonces los avisos con la app cerrada llegan por RevisarAvisos (cada ~15 min).
  */
 class PushAndroid(private val activity: ComponentActivity) : Push {
     override val plataforma = "ANDROID"
@@ -48,7 +49,8 @@ class PushAndroid(private val activity: ComponentActivity) : Push {
     }
 
     override suspend fun token(): String? {
-        if (FirebaseApp.getApps(activity).isEmpty()) return null
+        // El permiso se pide aunque no haya Firebase: la revisión en segundo plano (RevisarAvisos.kt)
+        // también muestra notificaciones.
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -57,6 +59,7 @@ class PushAndroid(private val activity: ComponentActivity) : Push {
             pedirPermiso.launch(Manifest.permission.POST_NOTIFICATIONS)
             r.await()
         }
+        if (FirebaseApp.getApps(activity).isEmpty()) return null
         return suspendCancellableCoroutine { c ->
             FirebaseMessaging.getInstance().token
                 .addOnSuccessListener { c.resume(it) }
@@ -72,29 +75,36 @@ class AvisosFirebase : FirebaseMessagingService() {
         // Con la app cerrada, Android muestra la "notification" solo; aquí llega cuando está abierta.
         val titulo = mensaje.notification?.title ?: mensaje.data["titulo"] ?: "EYESOFTER"
         val texto = mensaje.notification?.body ?: mensaje.data["mensaje"] ?: return
-        crearCanalAvisos(this)
-        val abrir = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            mensaje.data["ruta"]?.let { putExtra(EXTRA_RUTA, it) }
-        }
-        val pendiente = PendingIntent.getActivity(this, mensaje.data["notificacionId"].hashCode(), abrir,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(this, CANAL_AVISOS)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(titulo)
-            .setContentText(texto)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(pendiente)
-            .build()
-        if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-            NotificationManagerCompat.from(this).notify(mensaje.data["notificacionId"].hashCode(), n)
-        }
+        val id = mensaje.data["notificacionId"]
+        id?.let { AvisosMostrados(this).marcar(listOf(it)) } // la revisión en segundo plano no la repite
+        mostrarAviso(this, id, titulo, texto, mensaje.data["ruta"])
     }
 
     /** El token se vuelve a registrar en el servidor la próxima vez que se abre la sesión. */
     override fun onNewToken(token: String) {
         getSharedPreferences("push", MODE_PRIVATE).edit().putString("token", token).apply()
+    }
+}
+
+/** Muestra un aviso en la barra de notificaciones; al tocarlo abre la app en [ruta]. */
+fun mostrarAviso(context: Context, id: String?, titulo: String, texto: String, ruta: String?) {
+    crearCanalAvisos(context)
+    val abrir = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        ruta?.let { putExtra(EXTRA_RUTA, it) }
+    }
+    val pendiente = PendingIntent.getActivity(context, id.hashCode(), abrir,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    val n = NotificationCompat.Builder(context, CANAL_AVISOS)
+        .setSmallIcon(R.mipmap.ic_launcher)
+        .setContentTitle(titulo)
+        .setContentText(texto)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setAutoCancel(true)
+        .setContentIntent(pendiente)
+        .build()
+    if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+        NotificationManagerCompat.from(context).notify(id.hashCode(), n)
     }
 }

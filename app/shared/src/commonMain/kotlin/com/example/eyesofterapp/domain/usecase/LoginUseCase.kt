@@ -11,4 +11,6 @@ class LoginUseCase(private val repository: AuthRepository) {
         }
         return repository.loginConTimeout(username.trim(), password, timeoutMs, codigo)
     }
+
+    suspend fun entrarComo(tokenTutor: String, alumnoId: Int): Result<Session> = repository.entrarComo(tokenTutor, alumnoId)
 }

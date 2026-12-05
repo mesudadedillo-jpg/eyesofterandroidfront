@@ -17,7 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.backhandler.BackHandler
 import com.example.eyesofterapp.AppContainer
+import com.example.eyesofterapp.composeApp.screens.AccesoHijosScreen
 import com.example.eyesofterapp.composeApp.screens.ComprobantesScreen
+import com.example.eyesofterapp.composeApp.screens.ElegirPerfilScreen
 import com.example.eyesofterapp.composeApp.screens.ConsentimientoScreen
 import com.example.eyesofterapp.composeApp.screens.ElegirDestinoScreen
 import com.example.eyesofterapp.composeApp.screens.GuiaScreen
@@ -74,14 +76,26 @@ fun AppNavHost(
     onRutaAtendida: () -> Unit = {},
     /** Se llama con el panel de la sesión (Android registra ahí el token de push). */
     alIniciarPanel: (PanelViewModel) -> Unit = {},
+    /** "¿Quién va a entrar?": null = el tutor, o el id del hijo. */
+    onElegirPerfil: (Int?) -> Unit = {},
+    onCancelarPerfil: () -> Unit = {},
 ) {
     val sesion = state.session
+    state.eligiendoPerfil?.takeIf { sesion == null }?.let { tutor ->
+        BackHandlerPerfil(onCancelarPerfil)
+        ElegirPerfilScreen(tutor, state.isLoading, state.error, onElegirPerfil, onCancelarPerfil)
+        return
+    }
     if (sesion == null) {
         SinSesion(container, state, onLogin)
         return
     }
     PanelConSesion(container, sesion, onLogout, token, onSesionVencida, onConsentimientoAceptado, directorioNativo, rutaExterna, onRutaAtendida, alIniciarPanel)
 }
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun BackHandlerPerfil(onCancelar: () -> Unit) = BackHandler { onCancelar() }
 
 /** Login o, si lo pidió, "¿Olvidaste tu contraseña?". "Atrás" regresa al login. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -251,6 +265,16 @@ private fun PanelConSesion(
                 onVolver = ::volver,
             )
             Screen.PausaVisual -> PausaVisualScreen(onVolver = ::volver)
+            Screen.AccesoHijos -> AccesoHijosScreen(
+                state = panelState,
+                onCargar = panel::cargarAccesoHijos,
+                onCompartir = panel::compartirCuentaConHijo,
+                onCrearCuenta = panel::crearCuentaHijo,
+                onPassword = panel::passwordHijo,
+                onQuitarCuenta = panel::quitarCuentaHijo,
+                onMensajeVisto = panel::mensajeVisto,
+                onVolver = ::volver,
+            )
         }
     }
 }

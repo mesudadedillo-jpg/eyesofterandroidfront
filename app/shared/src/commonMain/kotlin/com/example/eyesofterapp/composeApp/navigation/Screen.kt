@@ -21,6 +21,8 @@ sealed interface Screen {
     /** M-RS-01: guía rápida dentro de la app. */
     data object Guia : Screen
     data object Reportar : Screen
+    /** Tutor: cómo entra cada hijo a la app (con su cuenta o una propia, sin correo). */
+    data object AccesoHijos : Screen
 }
 
 /** Convierte datos.ruta de una notificación en la pantalla a la que lleva (M-RC-02). */

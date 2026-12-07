@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         crearCanalAvisos(this)
+        RevisarAvisos.programar(this)
         rutaPush.value = intent?.getStringExtra(EXTRA_RUTA)
 
         setContent {
@@ -98,6 +99,19 @@ class MainActivity : ComponentActivity() {
         val info = packageManager.getPackageInfo(packageName, 0)
         if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else info.versionCode
     }.getOrDefault(0)
+
+    override fun onResume() {
+        super.onResume()
+        AppVisible.ahora = true
+        AvisosMostrados(this).appVistaAhora()
+    }
+
+    override fun onPause() {
+        AppVisible.ahora = false
+        // Lo que había hasta ahora ya se vio en la app: con la app cerrada solo se avisa lo nuevo.
+        AvisosMostrados(this).appVistaAhora()
+        super.onPause()
+    }
 
     /** La app ya estaba abierta y el usuario tocó una push. */
     override fun onNewIntent(intent: Intent) {
